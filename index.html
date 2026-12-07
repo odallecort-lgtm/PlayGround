@@ -29,7 +29,7 @@
         <div id="class-grid" class="class-grid"></div>
         <div class="selection-footer"><div class="persist-info"><span class="tiny-sigil">✧</span><span id="legacy-copy">Every run leaves a mark.</span><button id="legacy-upgrade" class="legacy-button">FORGE LEGACY <b>· 3 SHARDS</b></button></div><button id="start-run" class="primary-button">ENTER THE VEIL <b>↗</b></button></div>
       </div>
-      <div class="title-bottom"><span>WASD MOVE <b>·</b> MOUSE AIM <b>·</b> CLICK CAST <b>·</b> Q SIGIL <b>·</b> SHIFT DASH</span><span>ONE RUN · 5–10 MIN · YOUR LEGEND PERSISTS</span></div>
+      <div class="title-bottom"><span class="desktop-help">WASD MOVE <b>·</b> MOUSE AIM <b>·</b> CLICK CAST <b>·</b> Q SIGIL <b>·</b> SHIFT DASH <b>·</b> M MUTE</span><span class="touch-help">JOYSTICK MOVE <b>·</b> DRAG TO AIM <b>·</b> TAP ✦ TO CAST</span><span>ONE RUN · 5–10 MIN · YOUR LEGEND PERSISTS</span></div>
     </section>
 
     <section id="hud" class="hidden">
@@ -39,11 +39,13 @@
         <div class="run-clock"><span class="clock-dot"></span><span id="clock">00:00</span><small>RUN TIME</small></div>
       </header>
       <div class="objective"><span class="obj-icon">✧</span><div><b id="objective-title">PURGE THE HOLLOW</b><small id="objective-subtitle">Defeat the lingering shades</small></div></div>
+      <div id="boss-bar" class="boss-bar hidden"><span>THE VEIL LORD</span><div class="boss-track"><i id="boss-fill"></i></div></div>
       <div id="wave-banner" class="wave-banner"><span>WAVE I</span><b>THE VEIL STIRS</b></div>
       <div class="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
       <div id="hit-marker" class="hit-marker">×</div>
+      <div id="lock-hint" class="lock-hint">CLICK TO CAPTURE MOUSE · ESC TO PAUSE</div>
       <div class="bottom-hud">
-        <div class="vitals"><div class="vital-head"><span>VITALITY</span><b><span id="health-value">100</span><i> / </i>100</b></div><div class="bar"><span id="health-bar"></span></div><div class="vital-foot"><span>WARD <b id="ward-value">0</b></span><span id="combo-label">✦ &nbsp;SOULS <b id="souls-value">0</b></span></div></div>
+        <div class="vitals"><div class="vital-head"><span>VITALITY</span><b><span id="health-value">100</span><i> / </i><span id="health-max">100</span></b></div><div class="bar"><span id="health-bar"></span></div><div class="vital-foot"><span>WARD <b id="ward-value">0</b></span><span id="combo-label">✦ &nbsp;SOULS <b id="souls-value">0</b></span></div></div>
         <div class="ability-row"><div class="ability weapon"><span class="ability-key">LMB</span><span class="ability-glyph">✦</span><span class="ability-label"><b>ARCANE BOLT</b><small id="weapon-label">FIRE · 0.4S</small></span></div><div id="ability-sigil" class="ability"><span class="ability-key">Q</span><span class="ability-glyph">◈</span><span class="ability-label"><b id="sigil-name">CINDER RING</b><small id="sigil-state">READY</small></span><div class="cooldown-shade"></div></div><div class="ability dash"><span class="ability-key">SHIFT</span><span class="ability-glyph">➤</span><span class="ability-label"><b>VEIL STEP</b><small>SHORT DASH</small></span></div></div>
         <div class="score-panel"><div><small>SHADES BANISHED</small><b id="kill-count">00</b></div><div class="combo-wrap"><small>BEST STREAK</small><b id="streak-count">×1</b></div></div>
       </div>
@@ -54,16 +56,16 @@
 
     <section id="upgrade-screen" class="screen modal-screen hidden">
       <div class="modal-kicker">THE VEIL YIELDS</div><h2>A moment to <em>adapt.</em></h2><p class="modal-intro">Choose a blessing. It will echo through the next wave.</p>
-      <div id="upgrade-cards" class="upgrade-cards"></div><div class="modal-foot"><span>WAVE COMPLETE <b>✧</b></span><span>YOUR RUN CONTINUES</span></div>
+      <div id="upgrade-cards" class="upgrade-cards"></div><div class="modal-foot"><span>WAVE COMPLETE <b>✧</b></span><span>PRESS 1 — 3 TO CHOOSE</span></div>
     </section>
 
     <section id="end-screen" class="screen modal-screen hidden">
       <div id="end-kicker" class="modal-kicker">THE VEIL REMEMBERS</div><h2 id="end-title">The dark <em>recedes.</em></h2><p id="end-copy" class="modal-intro">Your legend carries forward.</p>
       <div class="run-summary"><div><small>WAVES CLEARED</small><b id="summary-waves">0</b></div><div><small>SHADES BANISHED</small><b id="summary-kills">0</b></div><div><small>RUN TIME</small><b id="summary-time">00:00</b></div><div><small>SHARDS WON</small><b id="summary-shards">0</b></div></div>
-      <div class="legacy-card"><span class="legacy-sigil">✧</span><div><small>LEGACY SHARDS</small><b id="legacy-total">0</b></div><p id="legacy-message">Each run makes the next one brighter.</p></div>
+      <div class="legacy-card"><span class="legacy-sigil">✧</span><div><small>LEGACY SHARDS</small><b id="legacy-total">0</b><small id="legacy-rank" class="legacy-rank">Rank 0 · +0% spell power</small></div><p id="legacy-message">Each run makes the next one brighter.</p><button id="forge-legacy" class="legacy-button end-forge">FORGE LEGACY <b>· 3 SHARDS</b></button></div>
       <button id="return-menu" class="primary-button">CHOOSE A NEW PATH <b>↗</b></button>
     </section>
-    <div id="pause-overlay" class="pause-overlay hidden"><div class="modal-kicker">THE VEIL HOLDS</div><h2>Run <em>paused.</em></h2><p>Press ESC to return to the fray.</p><button id="resume-button" class="primary-button">RETURN TO BATTLE <b>↗</b></button></div>
+    <div id="pause-overlay" class="pause-overlay hidden"><div class="modal-kicker">THE VEIL HOLDS</div><h2>Run <em>paused.</em></h2><p>Press ESC to return to the fray.</p><button id="resume-button" class="primary-button">RETURN TO BATTLE <b>↗</b></button><small class="pause-controls">WASD MOVE · LMB CAST · Q SIGIL · SHIFT DASH · M MUTE</small></div>
     <div id="damage-flash"></div>
   </main>
   <script src="game.js"></script>
