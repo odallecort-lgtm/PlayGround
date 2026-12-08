@@ -1,10 +1,11 @@
 import {
-  CAPACITY, DAY_SECONDS, MILESTONES, SERVICE_RADII, START_MONEY, clamp
+  CAPACITY, DAY_SECONDS, FUNDING, FUNDING_DEFAULT, MILESTONES,
+  SERVICE_RADII, START_MONEY, START_YEAR, clamp
 } from './config.js'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-const START_MONTH = 4
+const START_MONTH = 0
 const START_DAY = 1
 
 export class Sim {
@@ -15,6 +16,8 @@ export class Sim {
     this.onMilestone = null
     this.onNotify = null
     this.onDay = null
+    this.onNewYear = null
+    this.onFire = null
     this.speed = 1
     this.started = false
     this.reset()
@@ -36,11 +39,23 @@ export class Sim {
     this.lastIncome = 0
     this.lastExpenses = 0
     this.lastNet = 0
+    this.funding = { ...FUNDING_DEFAULT }
+    this.history = []
+    this.yearly = []
+    this.firesStarted = 0
+    this.currentYear = START_YEAR
     this.counts = this.city.getCounts()
-    this.coverage = { powerPct: 1, waterPct: 1, parkPct: 0, schoolPct: 0, pollution: 0, unemployment: 0 }
+    this.coverage = {
+      powerPct: 1, waterPct: 1, parkPct: 0, schoolPct: 0,
+      policePct: 0, firePct: 1, healthPct: 0,
+      pollution: 0, unemployment: 0
+    }
     this.power = { used: 0, cap: 0 }
     this.water = { used: 0, cap: 0 }
     this.bootstrap()
+    // The starter city is already established. Treat its earlier growth as
+    // history rather than paying out every milestone reward on day one.
+    this.milestoneIndex = MILESTONES.filter(m => this.population >= m.pop).length
   }
 
   bootstrap() {
@@ -53,6 +68,9 @@ export class Sim {
     this.population = this.targetPop ?? this.population
     this.jobs = this.targetJobs ?? this.jobs
     this.refresh(true)
+    this.currentYear = this.dateInfo().year
+    this.history = []
+    this.recordHistory(true)
   }
 
   restore(state = {}) {
@@ -63,6 +81,8 @@ export class Sim {
     this.milestoneIndex = state.milestoneIndex || 0
     this.happiness = state.happiness || 78
     this.speed = state.speed ?? 1
+    this.funding = { ...FUNDING_DEFAULT, ...(state.funding || {}) }
+    this.firesStarted = state.firesStarted || 0
     this.counts = this.city.getCounts()
     this.computeCoverage()
     this.population = this.counts.resCap * 0.82
@@ -71,6 +91,10 @@ export class Sim {
     this.population = this.targetPop ?? this.population
     this.jobs = this.targetJobs ?? this.jobs
     this.refresh(true)
+    this.currentYear = this.dateInfo().year
+    this.history = Array.isArray(state.history) ? state.history.slice(-80) : []
+    this.yearly = Array.isArray(state.yearly) ? state.yearly.slice(-40) : []
+    if (!this.history.length) this.recordHistory(true)
   }
 
   serviceTiles(kind) {
@@ -88,21 +112,40 @@ export class Sim {
     return { covered: best <= radius * radius, dist2: best }
   }
 
+  fundingFactor(percent, floor = 0.65) {
+    return clamp(floor + (1 - floor) * (percent / 100), 0.5, 1.3)
+  }
+
   computeCoverage() {
     const buildings = this.city.getZoneBuildings()
     const plants = this.serviceTiles('power')
     const towers = this.serviceTiles('water')
     const parks = this.serviceTiles('park')
     const schools = this.serviceTiles('school')
+    const police = this.serviceTiles('police')
+    const fire = this.serviceTiles('fire')
+    const hospitals = this.serviceTiles('hospital')
     const inds = this.serviceTiles('ind')
-    const powerCap = plants.length * CAPACITY.power
-    const waterCap = towers.length * CAPACITY.water
+    const f = this.funding
+
+    const powerCap = Math.floor(plants.length * CAPACITY.power * this.fundingFactor(f.utilities, 0.7))
+    const waterCap = Math.floor(towers.length * CAPACITY.water * this.fundingFactor(f.utilities, 0.7))
+    const parkRadius = SERVICE_RADII.park * this.fundingFactor(f.parks)
+    const schoolRadius = SERVICE_RADII.school * this.fundingFactor(f.education)
+    const policeRadius = SERVICE_RADII.police * this.fundingFactor(f.safety)
+    const fireRadius = SERVICE_RADII.fire * this.fundingFactor(f.safety)
+    const hospitalRadius = SERVICE_RADII.hospital * this.fundingFactor(f.health)
+
     const powerCovered = []
     const waterCovered = []
     let parkCovered = 0
     let schoolCovered = 0
+    let policeCovered = 0
+    let fireCovered = 0
+    let healthCovered = 0
     let pollutionScore = 0
     let resCount = 0
+
     for (const t of buildings) {
       const b = t.building
       const dp = this.coverageForTile(t, plants, SERVICE_RADII.power)
@@ -111,10 +154,11 @@ export class Sim {
       b.watered = false
       if (dp.covered) powerCovered.push({ t, d: dp.dist2 })
       if (dw.covered) waterCovered.push({ t, d: dw.dist2 })
-      const dpark = this.coverageForTile(t, parks, SERVICE_RADII.park)
-      if (dpark.covered) parkCovered++
-      const dschool = this.coverageForTile(t, schools, SERVICE_RADII.school)
-      if (dschool.covered) schoolCovered++
+      if (this.coverageForTile(t, parks, parkRadius).covered) parkCovered++
+      if (this.coverageForTile(t, schools, schoolRadius).covered) schoolCovered++
+      if (this.coverageForTile(t, police, policeRadius).covered) policeCovered++
+      if (this.coverageForTile(t, fire, fireRadius).covered) fireCovered++
+      if (this.coverageForTile(t, hospitals, hospitalRadius).covered) healthCovered++
       if (b.kind === 'res' && !b.abandoned) {
         resCount++
         let poll = 0
@@ -126,6 +170,7 @@ export class Sim {
         pollutionScore += Math.min(3, poll)
       }
     }
+
     powerCovered.sort((a, b) => a.d - b.d)
     waterCovered.sort((a, b) => a.d - b.d)
     for (let i = 0; i < powerCovered.length; i++) {
@@ -134,6 +179,7 @@ export class Sim {
     for (let i = 0; i < waterCovered.length; i++) {
       if (i < waterCap) waterCovered[i].t.building.watered = true
     }
+
     const need = buildings.length
     const powered = buildings.reduce((n, t) => n + (t.building.powered ? 1 : 0), 0)
     const watered = buildings.reduce((n, t) => n + (t.building.watered ? 1 : 0), 0)
@@ -145,6 +191,9 @@ export class Sim {
       waterPct: need ? watered / need : 1,
       parkPct: need ? parkCovered / need : 0,
       schoolPct: need ? schoolCovered / need : 0,
+      policePct: need ? policeCovered / need : 0,
+      firePct: need ? fireCovered / need : 1,
+      healthPct: need ? healthCovered / need : 0,
       pollution: resCount ? clamp(pollutionScore / (resCount * 2), 0, 1) : 0,
       unemployment: clamp(unemployed, 0, 1),
       need
@@ -157,15 +206,21 @@ export class Sim {
     const c = this.counts
     const cov = this.coverage
     const abandonedPct = c.buildings ? c.abandoned / Math.max(1, c.buildings) : 0
-    let happy = 52
-    happy += cov.powerPct * 15
-    happy += cov.waterPct * 9
-    happy += cov.parkPct * 11
-    happy += cov.schoolPct * 7
-    happy -= cov.unemployment * 28
+    const avgFunding = Object.values(this.funding).reduce((n, v) => n + v, 0) / Object.keys(FUNDING).length
+    const fundingMood = clamp((avgFunding - 100) * 0.055, -4.5, 4.5)
+    let happy = 44
+    happy += cov.powerPct * 14
+    happy += cov.waterPct * 8
+    happy += cov.parkPct * 10
+    happy += cov.schoolPct * 6
+    happy += cov.policePct * 6
+    happy += cov.firePct * 4
+    happy += cov.healthPct * 7
+    happy -= cov.unemployment * 25
     happy -= cov.pollution * 12
     happy -= abandonedPct * 18
     happy += (9 - this.taxRate) * 1.8
+    happy += fundingMood
     if (this.money < 0) happy -= 8
     this.targetHappiness = clamp(happy, 4, 99)
 
@@ -181,8 +236,9 @@ export class Sim {
     this.targetPop = c.resCap * occupancy
     this.targetJobs = jobTotal * clamp(0.5 + this.happiness / 280 + (this.demand.com + this.demand.ind) * 0.08, 0.32, 1)
 
-    this.lastIncome = (this.population * 0.55 + c.comJobs * 0.7 + c.indJobs * 0.5) * (this.taxRate / 9)
-    this.lastExpenses = c.roads * 0.12 + c.parks * 1.5 + c.schools * 9 + c.plants * 14 + c.towers * 7 + 5
+    this.taxBase = this.population * 0.55 + c.comJobs * 0.7 + c.indJobs * 0.5
+    this.lastIncome = this.taxBase * (this.taxRate / 9)
+    this.lastExpenses = this.dailyExpenses()
     this.lastNet = this.lastIncome - this.lastExpenses
 
     if (snap) {
@@ -192,12 +248,31 @@ export class Sim {
     }
   }
 
+  expenseBreakdown() {
+    const c = this.counts
+    const f = this.funding
+    return [
+      { key: 'roads', label: 'Road maintenance', value: c.roads * 0.7 * (f.roads / 100) },
+      { key: 'parks', label: 'Parks & recreation', value: c.parks * 8.5 * (f.parks / 100) },
+      { key: 'education', label: 'Schools', value: c.schools * 51 * (f.education / 100) },
+      { key: 'safety', label: 'Police & fire', value: (c.police * 40 + c.fire * 45) * (f.safety / 100) },
+      { key: 'health', label: 'Hospitals', value: c.hospitals * 68 * (f.health / 100) },
+      { key: 'utilities', label: 'Power & water', value: (c.plants * 80 + c.towers * 40) * (f.utilities / 100) },
+      { key: 'city', label: 'City hall', value: 25 }
+    ]
+  }
+
+  dailyExpenses() {
+    return this.expenseBreakdown().reduce((sum, row) => sum + row.value, 0)
+  }
+
   update(dt) {
     if (!this.started) return
     const speed = this.speed
     if (speed <= 0) return
     this.time += (dt * speed) / DAY_SECONDS
     let dayChanged = false
+    const yearBefore = this.dateInfo().year
     while (this.time >= 1) {
       this.time -= 1
       this.day++
@@ -227,7 +302,22 @@ export class Sim {
       this.notifyTimer = 0
       this.checkWarnings()
     }
-    if (dayChanged) this.endOfDay()
+    if (dayChanged) {
+      const yearAfter = this.dateInfo().year
+      if (yearAfter !== yearBefore) {
+        this.yearly.push({
+          year: yearBefore,
+          pop: Math.round(this.population),
+          money: Math.round(this.money),
+          happy: Math.round(this.happiness)
+        })
+        while (this.yearly.length > 40) this.yearly.shift()
+        this.currentYear = yearAfter
+        this.recordHistory(true)
+        if (this.onNewYear) this.onNewYear(yearAfter)
+      }
+      this.endOfDay()
+    }
     this.checkMilestones()
   }
 
@@ -282,12 +372,21 @@ export class Sim {
     if (c.plants === 0) {
       this.warn('power', 'No power plants — homes will not grow. Build one in Utilities.')
     } else if (this.power.cap < need && this.power.used >= this.power.cap * 0.9) {
-      this.warn('power', 'The power grid is near capacity. Add another power plant.')
+      this.warn('power', 'The power grid is near capacity. Add a power plant or raise Utilities funding.')
     }
     if (c.towers === 0) {
       this.warn('water', 'No water towers — the city is thirsty.')
     } else if (this.water.cap < need && this.water.used >= this.water.cap * 0.9) {
-      this.warn('water', 'Water pressure is dropping. Add a water tower.')
+      this.warn('water', 'Water pressure is dropping. Add a tower or raise Utilities funding.')
+    }
+    if (this.population > 220 && c.police === 0) {
+      this.warn('police', 'Residents are asking for a police station.')
+    }
+    if (this.population > 260 && c.fire === 0) {
+      this.warn('fire', 'No fire station in town — every block is at risk. Open Services.')
+    }
+    if (this.population > 320 && c.hospitals === 0) {
+      this.warn('hospital', 'The nearest hospital is out of town. Residents want healthcare.')
     }
     if (this.happiness < 35) {
       this.warn('unhappy', 'Citizens are unhappy — check services, taxes and pollution.')
@@ -301,10 +400,29 @@ export class Sim {
     if (this.onNotify) this.onNotify(message, 'warn', key)
   }
 
+  startRandomFire() {
+    const candidates = this.city.getZoneBuildings().filter(t =>
+      t.building && !t.building.abandoned && !t.building.burning && !t.building.service
+    )
+    if (!candidates.length) return null
+    // Fires in poorly protected blocks are a little more likely.
+    const unsafe = candidates.filter(t => !this.hasServiceAt(t, 'fire', SERVICE_RADII.fire))
+    const pool = unsafe.length && Math.random() < 0.7 ? unsafe : candidates
+    const tile = pool[Math.floor(Math.random() * pool.length)]
+    const protectedTile = this.hasServiceAt(tile, 'fire', SERVICE_RADII.fire)
+    if (!this.city.startFire(tile, protectedTile ? 9 : 15)) return null
+    this.firesStarted++
+    this.counts = this.city.getCounts()
+    this.refresh(false)
+    if (this.onFire) this.onFire(tile)
+    this.warn('fire', 'FIRE! Crews are responding. Fire stations reduce the risk of a blaze.')
+    return tile
+  }
+
   endOfDay() {
     this.refresh(false)
-    this.lastIncome = (this.population * 0.55 + this.counts.comJobs * 0.7 + this.counts.indJobs * 0.5) * (this.taxRate / 9)
-    this.lastExpenses = this.counts.roads * 0.12 + this.counts.parks * 1.5 + this.counts.schools * 9 + this.counts.plants * 14 + this.counts.towers * 7 + 5
+    this.lastIncome = this.taxBase * (this.taxRate / 9)
+    this.lastExpenses = this.dailyExpenses()
     this.lastNet = this.lastIncome - this.lastExpenses
     this.money += this.lastNet
     for (const t of this.city.tiles) {
@@ -320,9 +438,29 @@ export class Sim {
         }
       }
     }
+    const fireChance = clamp(0.011 + this.coverage.pollution * 0.018 + (1 - this.coverage.firePct) * 0.015, 0, 0.055)
+    if (this.day > 4 && this.counts.buildings > 12 && !this.counts.fires && Math.random() < fireChance) {
+      this.startRandomFire()
+    }
+    if (this.day % 3 === 0) this.recordHistory(false)
+    this.refresh(false)
     this.maybeUpgrade()
     this.checkMilestones()
     if (this.onDay) this.onDay(this)
+  }
+
+  recordHistory(force = false) {
+    const last = this.history[this.history.length - 1]
+    if (!force && last && this.day - last.day < 3) return
+    const date = this.dateInfo()
+    this.history.push({
+      day: this.day,
+      year: date.year,
+      pop: Math.round(this.population),
+      money: Math.round(this.money),
+      happy: Math.round(this.happiness)
+    })
+    while (this.history.length > 80) this.history.shift()
   }
 
   maybeUpgrade() {
@@ -353,20 +491,25 @@ export class Sim {
   }
 
   dateInfo() {
+    let year = START_YEAR
     let month = START_MONTH
     let day = START_DAY + (this.day - 1)
     while (day > MONTH_DAYS[month]) {
       day -= MONTH_DAYS[month]
       month = (month + 1) % 12
+      if (month === 0) year++
     }
     const hours = Math.floor(this.time * 24)
     const minutes = Math.floor((this.time * 24 - hours) * 60)
     return {
-      month: MONTHS[month],
+      year,
+      month,
+      monthName: MONTHS[month],
       day,
       hours,
       minutes,
-      label: `${MONTHS[month]} ${day}`,
+      label: `${MONTHS[month]} ${year}`,
+      full: `${MONTHS[month]} ${day}, ${year}`,
       clock: `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
     }
   }
@@ -383,18 +526,25 @@ export class Sim {
       population: Math.round(this.population),
       jobs: Math.round(this.jobs),
       happiness: Math.round(this.happiness),
+      approval: Math.round(this.happiness),
       demand: { ...this.demand },
       counts: c,
       power: { ...this.power, pct: this.coverage.powerPct },
       water: { ...this.water, pct: this.coverage.waterPct },
       coverage: { ...this.coverage },
+      funding: { ...this.funding },
       income: this.lastIncome,
       expenses: this.lastExpenses,
       net: this.lastNet,
+      expensesBreakdown: this.expenseBreakdown(),
+      taxBase: this.taxBase || 0,
       date: this.dateInfo(),
       milestone: this.nextMilestone(),
       milestoneIndex: this.milestoneIndex,
-      abandonedPct: c.abandoned / need
+      abandonedPct: c.abandoned / need,
+      fires: c.fires || 0,
+      history: this.history.slice(-40),
+      yearly: this.yearly.slice(-20)
     }
   }
 
@@ -406,7 +556,11 @@ export class Sim {
       taxRate: this.taxRate,
       milestoneIndex: this.milestoneIndex,
       happiness: this.happiness,
-      speed: this.speed
+      speed: this.speed,
+      funding: { ...this.funding },
+      history: this.history.slice(-80),
+      yearly: this.yearly.slice(-40),
+      firesStarted: this.firesStarted
     }
   }
 }

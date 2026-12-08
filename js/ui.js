@@ -1,4 +1,4 @@
-import { TOOL_ORDER, TOOLS, MILESTONES, money, clamp } from './config.js'
+import { CITY_NAME, TOOL_ORDER, TOOLS, MILESTONES, FUNDING, money, clamp } from './config.js'
 
 const $ = (sel, root = document) => root.querySelector(sel)
 const fmt = (n) => Math.round(n).toLocaleString('en-US')
@@ -13,6 +13,7 @@ export class UI {
     this.activeToasts = []
     this.saveAvailable = false
     this.modalOpen = false
+    this.newspaperOpen = false
     this.taxDraft = 9
     this.refs = {
       start: $('#start-screen'),
@@ -38,6 +39,9 @@ export class UI {
       waterBar: $('#water-bar'),
       date: $('#date-label'),
       clock: $('#clock'),
+      cityName: $('#city-name'),
+      emergency: $('#emergency'),
+      emergencyText: $('#emergency-text'),
       demand: {
         res: $('#demand-res'),
         com: $('#demand-com'),
@@ -67,6 +71,7 @@ export class UI {
       hint: $('#hud-hint')
     }
     this.speedBtns = [...document.querySelectorAll('.speed-btn')]
+    this.refs.cityName.textContent = CITY_NAME
     this.buildToolbar()
     this.bind()
     this.updateTool('inspect')
@@ -97,7 +102,7 @@ export class UI {
       btn.title = `${tool.name}${tool.cost ? ` — $${tool.cost}` : ''}`
       btn.innerHTML = `
         <svg class="icon"><use href="#i-${tool.icon}"/></svg>
-        <span class="tool-label">${tool.name.replace(' plant', '').replace(' tower', '')}</span>
+        <span class="tool-label">${tool.name.replace(' plant', '').replace(' tower', '').replace(' station', '')}</span>
         <span class="tool-key">${tool.key}</span>
       `
       btn.addEventListener('click', () => {
@@ -237,6 +242,13 @@ export class UI {
     this.updateGoal(s.milestone, s.population, s.milestoneIndex)
     this.updateHudStatus(s)
     this.refs.mapCoords.textContent = `${s.counts.roads} roads · ${s.counts.buildings} buildings`
+    const fires = s.fires || 0
+    this.refs.emergency.hidden = fires <= 0
+    if (fires > 0 && this.refs.emergencyText) {
+      this.refs.emergencyText.textContent = fires === 1
+        ? 'FIRE CREWS DISPATCHED'
+        : `${fires} FIRES — CREWS STRETCHED THIN`
+    }
   }
 
   updateHudStatus(s) {
@@ -312,7 +324,7 @@ export class UI {
       value.textContent = row.value
       const v = String(row.value).toLowerCase()
       if (/connected|yes|ready|nearby|complete|^[0-9]+ \/ 3$/.test(v)) value.classList.add('good')
-      if (/no power|no water|abandoned|none|no road/.test(v)) value.classList.add('bad')
+      if (/no power|no water|abandoned|none|no road|fire|burning/.test(v)) value.classList.add('bad')
       div.append(label, value)
       this.refs.inspectRows.appendChild(div)
     }
@@ -322,8 +334,8 @@ export class UI {
     this.refs.inspect.hidden = true
   }
 
-  openModal(html, { wide = false } = {}) {
-    this.refs.modal.className = `modal panel${wide ? ' modal-wide' : ''}`
+  openModal(html, { wide = false, className = 'panel' } = {}) {
+    this.refs.modal.className = `modal ${wide ? 'modal-wide' : ''} ${className}`.trim()
     this.refs.modal.innerHTML = html
     this.refs.modalRoot.hidden = false
     this.modalOpen = true
@@ -343,18 +355,7 @@ export class UI {
         tax.style.setProperty('--fill', `${((v - 5) / 10) * 100}%`)
         const label = this.refs.modal.querySelector('#tax-display')
         if (label) label.textContent = `${v}%`
-        const projected = this.refs.modal.querySelector('#budget-income')
-        if (projected && s) {
-          const base = s.population * 0.55 + s.counts.comJobs * 0.7 + s.counts.indJobs * 0.5
-          projected.textContent = money(base * (v / 9))
-        }
-        const net = this.refs.modal.querySelector('#budget-net')
-        if (net && s) {
-          const base = s.population * 0.55 + s.counts.comJobs * 0.7 + s.counts.indJobs * 0.5
-          const inc = base * (v / 9)
-          net.textContent = money(inc - s.expenses, true)
-          net.className = inc - s.expenses >= 0 ? 'pos' : 'neg'
-        }
+        if (s) this.budgetFigures(s, v)
       }
       tax.addEventListener('input', () => {
         tint()
@@ -362,42 +363,120 @@ export class UI {
       })
       tint()
     }
+
+    for (const input of this.refs.modal.querySelectorAll('[data-funding]')) {
+      const key = input.dataset.funding
+      const paint = () => {
+        const v = Number(input.value)
+        input.style.setProperty('--fill', `${((v - 50) / 80) * 100}%`)
+        const label = this.refs.modal.querySelector(`#fund-${key}-val`)
+        if (label) label.textContent = `${v}%`
+      }
+      input.addEventListener('input', () => {
+        paint()
+        this.h.onFunding?.(key, Number(input.value))
+        const fresh = this.h.onGetStats?.() || this.lastStats
+        if (fresh) this.budgetFigures(fresh)
+      })
+      paint()
+    }
+  }
+
+  budgetFigures(s, rateOverride = null) {
+    if (!s) return
+    const tax = this.refs.modal.querySelector('#tax-slider')
+    const rate = rateOverride ?? (tax ? Number(tax.value) : (s.taxRate ?? 9))
+    const income = (s.taxBase || 0) * (rate / 9)
+    const expenses = s.expenses || 0
+    const net = income - expenses
+    const incomeEl = this.refs.modal.querySelector('#budget-income')
+    if (incomeEl) incomeEl.textContent = money(income)
+    const expensesEl = this.refs.modal.querySelector('#budget-expenses')
+    if (expensesEl) expensesEl.textContent = money(expenses)
+    const expensesTotal = this.refs.modal.querySelector('#budget-expenses-total')
+    if (expensesTotal) expensesTotal.textContent = money(expenses)
+    const netEl = this.refs.modal.querySelector('#budget-net')
+    if (netEl) {
+      netEl.textContent = money(net, true)
+      netEl.className = net >= 0 ? 'pos' : 'neg'
+    }
+    for (const row of s.expensesBreakdown || []) {
+      const el = this.refs.modal.querySelector(`#exp-${row.key}`)
+      if (el) el.textContent = money(row.value)
+    }
+  }
+
+  sparkline(rows, key, color = '#5ee6b0') {
+    const values = (rows || [])
+      .map(r => Number(r[key]))
+      .filter(v => Number.isFinite(v))
+      .slice(-40)
+    if (values.length < 2) {
+      return '<div class="trend-empty">The city almanac fills in as the years pass.</div>'
+    }
+    const w = 100
+    const h = 34
+    const max = Math.max(...values)
+    const min = Math.min(...values)
+    const range = max - min || 1
+    const pts = values.map((v, i) => {
+      const x = (i / (values.length - 1)) * w
+      const y = h - 3 - ((v - min) / range) * (h - 7)
+      return `${x.toFixed(2)},${y.toFixed(2)}`
+    })
+    const area = `0,${h} ${pts.join(' ')} ${w},${h}`
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+      <polygon points="${area}" fill="${color}" opacity="0.12"/>
+      <polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+    </svg>`
   }
 
   closeModal() {
     if (!this.modalOpen) return
+    const wasNewspaper = this.newspaperOpen
+    this.newspaperOpen = false
     this.refs.modalRoot.hidden = true
     this.modalOpen = false
     this.refs.modal.innerHTML = ''
-    this.h.onModalClose?.()
+    if (wasNewspaper) this.h.onNewspaperClose?.()
+    else this.h.onModalClose?.()
   }
 
   openBudget() {
     const s = this.lastStats
     if (!s) return
     const c = s.counts
-    const income = s.income
     const expenses = s.expenses
-    const net = income - expenses
-    const rows = [
-      ['Road maintenance', c.roads * 0.12],
-      ['Parks', c.parks * 1.5],
-      ['Schools', c.schools * 9],
-      ['Power plants', c.plants * 14],
-      ['Water towers', c.towers * 7],
-      ['City hall', 5]
-    ]
+    const net = s.income - expenses
+    const rows = s.expensesBreakdown || []
+    const hist = s.history || []
+    const firstPop = hist.length ? hist[0].pop : s.population
+    const delta = Math.round(s.population - firstPop)
+    const fundingRows = Object.entries(FUNDING).map(([key, info]) => {
+      const value = s.funding?.[key] ?? 100
+      return `
+        <div class="funding-row">
+          <div class="funding-head">
+            <span>${info.name}</span>
+            <b id="fund-${key}-val">${value}%</b>
+          </div>
+          <input class="funding-slider" data-funding="${key}" type="range" min="50" max="130" step="5" value="${value}"
+            style="--fill:${((value - 50) / 80) * 100}%" aria-label="${info.name} funding">
+          <span class="funding-hint">${info.desc}</span>
+        </div>`
+    }).join('')
+
     this.openModal(`
       <div class="modal-head">
         <div>
           <h2 id="modal-title">City Budget</h2>
-          <p>${s.date.label} · Day ${s.day} · Balance the books without emptying the streets.</p>
+          <p>${CITY_NAME} · ${s.date.full} · Day ${s.day} · Balance the books without emptying the streets.</p>
         </div>
         <button class="modal-close" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
       </div>
       <div class="budget-hero">
-        <div class="budget-tile"><span>Daily income</span><b class="pos" id="budget-income">${money(income)}</b></div>
-        <div class="budget-tile"><span>Daily expenses</span><b class="neg">−${money(expenses).replace('$', '$')}</b></div>
+        <div class="budget-tile"><span>Daily income</span><b class="pos" id="budget-income">${money(s.income)}</b></div>
+        <div class="budget-tile"><span>Daily expenses</span><b class="neg" id="budget-expenses">${money(expenses)}</b></div>
         <div class="budget-tile"><span>Net / day</span><b class="${net >= 0 ? 'pos' : 'neg'}" id="budget-net">${money(net, true)}</b></div>
       </div>
       <div class="budget-section">
@@ -411,14 +490,138 @@ export class UI {
         </div>
       </div>
       <div class="budget-section">
+        <h4>Department funding</h4>
+        <div class="funding-list">${fundingRows}</div>
+      </div>
+      <div class="budget-section">
         <h4>Expenses breakdown</h4>
-        ${rows.map(([n, v]) => `<div class="budget-row"><span>${n}</span><b>${money(v)}</b></div>`).join('')}
-        <div class="budget-row"><span><b>Total expenses</b></span><b class="neg">${money(expenses)}</b></div>
+        ${rows.map(row => `<div class="budget-row"><span>${row.label}</span><b id="exp-${row.key}">${money(row.value)}</b></div>`).join('')}
+        <div class="budget-row"><span><b>Total expenses</b></span><b class="neg" id="budget-expenses-total">${money(expenses)}</b></div>
+      </div>
+      <div class="budget-section">
+        <h4>Population trend</h4>
+        ${this.sparkline(hist, 'pop', '#5ee6b0')}
+        <div class="trend-foot">
+          <span>Residents: ${fmt(c.resCap)} capacity · ${fmt(c.zonedEmpty)} vacant lots</span>
+          <b class="${delta >= 0 ? 'pos' : 'neg'}">${delta >= 0 ? '+' : ''}${fmt(delta)}</b>
+        </div>
       </div>
       <div class="modal-actions">
         <button class="btn-ghost" data-close>Done</button>
       </div>
     `)
+  }
+
+  openAlmanac() {
+    const s = this.lastStats
+    this.openNewspaper(s?.date?.year || 2000, s)
+  }
+
+  openNewspaper(year, stats) {
+    const s = stats || this.lastStats
+    if (!s) return
+    const c = s.counts
+    const pop = Math.round(s.population)
+    const previous = (s.yearly || []).slice(-1)[0]
+    const firstEdition = !previous
+    const before = previous ? previous.pop : pop
+    const growth = pop - before
+    const growthPct = before ? (growth / before) * 100 : 0
+    const cov = s.coverage || {}
+    const moneyNow = money(s.money)
+    const approval = Math.round(s.happiness)
+
+    let headline = 'A NEW YEAR DAWNS OVER WILLMOTT\'S BAY'
+    let deck = 'City hall pledges steady growth and reliable services for the year ahead.'
+    if (firstEdition) {
+      headline = 'WILLMOTT\'S BAY ENTERS THE NEW MILLENNIUM'
+      deck = `A quiet island bay opens the year 2000 with ${fmt(pop)} residents and a skyline full of promise.`
+    } else if (growthPct > 18) {
+      headline = 'BAY BOOMS AS THE NEW MILLENNIUM SKYLINE SOARS'
+      deck = `Cranes crowd the horizon as the population climbs to ${fmt(pop)}.`
+    } else if (growthPct > 5) {
+      headline = 'GROWTH RETURNS TO WILLMOTT\'S BAY'
+      deck = `New neighbourhoods push the population to ${fmt(pop)} residents.`
+    } else if (growthPct < -4) {
+      headline = 'RESIDENTS PACK UP AS THE CITY SLOWS'
+      deck = 'City hall faces questions after a difficult year on the bay.'
+    } else if (pop > 900) {
+      headline = 'A CITY COMES OF AGE ON THE BAY'
+      deck = 'A maturing skyline, a busy port and a growing reputation.'
+    }
+
+    const mood = approval >= 70
+      ? 'approval is strong'
+      : approval >= 45 ? 'the public mood is mixed' : 'residents are restless'
+    const direction = growth >= 0 ? 'added' : 'lost'
+    const lead = firstEdition
+      ? `Willmott's Bay opens ${year} with ${fmt(pop)} residents and ${fmt(s.jobs)} jobs. ${mood.charAt(0).toUpperCase() + mood.slice(1)} at ${approval}%, and the treasury stands at ${moneyNow}. The first edition of the Tribune salutes the mayors, builders and families who made it this far.`
+      : `Willmott's Bay closes the books on ${year - 1} with ${fmt(pop)} residents and ${fmt(s.jobs)} jobs. The city ${direction} ${fmt(Math.abs(growth))} people over the year (${growthPct >= 0 ? '+' : ''}${growthPct.toFixed(1)}%), while ${mood} at ${approval}%. The treasury stands at ${moneyNow}.`
+    const secondary = `City hall counts ${c.police} police station${c.police === 1 ? '' : 's'}, ${c.fire} fire station${c.fire === 1 ? '' : 's'}, ${c.hospitals} hospital${c.hospitals === 1 ? '' : 's'} and ${c.schools} school${c.schools === 1 ? '' : 's'}. The daily balance is ${money(s.net, true)}. ${c.fires ? `${c.fires} blaze${c.fires === 1 ? ' still smoulders' : 's still smoulder'} across the city.` : 'No major emergencies were reported at press time.'}`
+
+    const quote = approval >= 70
+      ? 'We are not just laying roads. We are laying the foundation for the next century.'
+      : approval >= 45
+        ? 'Every budget is a balancing act. We are listening to every neighbourhood.'
+        : 'We know there is work to do. The city will answer with action, not excuses.'
+
+    let forecast = 'The planning office expects demand for homes and shops to hold steady through the spring.'
+    if ((cov.powerPct ?? 1) < 0.8 || (cov.waterPct ?? 1) < 0.8) {
+      forecast = 'Engineers warn that power and water coverage is slipping. New utilities should be the first item on the council agenda.'
+    } else if ((cov.firePct ?? 1) < 0.55) {
+      forecast = 'The fire brigade urges new stations before the dry season. Large parts of the city remain outside a protected radius.'
+    } else if ((cov.parkPct ?? 0) < 0.3) {
+      forecast = 'Readers write to ask for more green space. Parks and schools remain the surest route to higher land values.'
+    } else if ((s.demand?.res ?? 0) > 0.5) {
+      forecast = 'Demand for housing is rising. Rezone land near roads and keep the utilities running to capture the boom.'
+    }
+
+    const chartRows = (s.yearly || []).length >= 2 ? s.yearly : (s.history || [])
+    const chartLabel = (s.yearly || []).length >= 2 ? 'POPULATION, YEAR BY YEAR' : 'POPULATION, RECENT REPORTS'
+
+    this.openModal(`
+      <div class="paper-top">
+        <span class="paper-name">The Willmott&rsquo;s Bay Tribune</span>
+        <div class="paper-top-right">
+          <span class="paper-price">50&cent;</span>
+          <button class="paper-x" data-close aria-label="Close edition">&times;</button>
+        </div>
+      </div>
+      <div class="paper-meta">
+        <span>VOL. ${Math.max(1, year - 1999)}</span>
+        <span>WILLMOTT'S BAY, JANUARY 1, ${year}</span>
+        <span>FINAL EDITION</span>
+      </div>
+      <h2 class="paper-headline">${headline}</h2>
+      <p class="paper-deck">${deck}</p>
+      <div class="paper-body">
+        <div class="paper-main">
+          <p class="paper-lead">${lead}</p>
+          <p>${secondary}</p>
+          <p class="paper-quote">&ldquo;${quote}&rdquo; <span>&mdash; The Mayor</span></p>
+          <p class="paper-small"><b>ABOUT THE CITY:</b> ${CITY_NAME} was founded on a quiet island bay at the turn of the millennium. Its 36-block grid is home to families, shopkeepers and industry alike.</p>
+        </div>
+        <aside class="paper-side">
+          <h4>The year in numbers</h4>
+          <div class="paper-stat"><span>Population</span><b>${fmt(pop)}</b></div>
+          <div class="paper-stat"><span>Jobs</span><b>${fmt(s.jobs)}</b></div>
+          <div class="paper-stat"><span>Approval</span><b>${approval}%</b></div>
+          <div class="paper-stat"><span>Treasury</span><b>${moneyNow}</b></div>
+          <div class="paper-stat"><span>Net / day</span><b>${money(s.net, true)}</b></div>
+          <div class="paper-chart">
+            ${this.sparkline(chartRows, 'pop', '#8a2f25')}
+            <span>${chartLabel}</span>
+          </div>
+          <h4>Planning forecast</h4>
+          <p class="paper-brief">${forecast}</p>
+        </aside>
+      </div>
+      <div class="paper-foot">
+        <span>&ldquo;ALL THE NEWS THAT FITS, WE PRINT.&rdquo;</span>
+        <button class="paper-close" data-close>Fold the paper</button>
+      </div>
+    `, { wide: true, className: 'newspaper' })
+    this.newspaperOpen = true
   }
 
   openMenu() {
@@ -427,7 +630,7 @@ export class UI {
       <div class="modal-head">
         <div>
           <h2 id="modal-title">City Menu</h2>
-          <p>Greenfield is autosaved to this browser. Pick up where you left off.</p>
+          <p>${CITY_NAME} is autosaved to this browser. Pick up where you left off.</p>
         </div>
         <button class="modal-close" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button>
       </div>
@@ -439,6 +642,10 @@ export class UI {
         <button class="menu-item" data-action="load" ${hasSave ? '' : 'disabled style="opacity:.45"'}>
           <svg class="icon"><use href="#i-folder"/></svg>
           <span><strong>Load game</strong><span>${hasSave ? 'Resume your saved city' : 'No saved city yet'}</span></span>
+        </button>
+        <button class="menu-item" data-action="almanac">
+          <svg class="icon"><use href="#i-newspaper"/></svg>
+          <span><strong>City almanac</strong><span>The latest edition of the Willmott&rsquo;s Bay Tribune</span></span>
         </button>
         <button class="menu-item" data-action="help">
           <svg class="icon"><use href="#i-help"/></svg>
@@ -464,6 +671,8 @@ export class UI {
           if (!hasSave) return
           this.h.onLoad?.()
           this.closeModal()
+        } else if (action === 'almanac') {
+          this.openAlmanac()
         } else if (action === 'help') {
           this.openHelp()
         } else if (action === 'sound') {
@@ -524,21 +733,32 @@ export class UI {
           <p>Power plants and water towers cover a radius. Watch grid capacity.</p>
         </div>
         <div class="help-card">
+          <svg class="icon"><use href="#i-shield"/></svg>
+          <strong>4. Protect the city</strong>
+          <p>Police, fire and hospitals improve safety and health. Fires can break out in unsafe blocks.</p>
+        </div>
+        <div class="help-card">
           <svg class="icon"><use href="#i-tree"/></svg>
-          <strong>4. Keep them happy</strong>
+          <strong>5. Keep them happy</strong>
           <p>Parks and schools raise land value. Low taxes and jobs keep folks around.</p>
+        </div>
+        <div class="help-card">
+          <svg class="icon"><use href="#i-newspaper"/></svg>
+          <strong>6. Read the news</strong>
+          <p>Tune taxes and department funding in the budget. Each January the Tribune reviews your year.</p>
         </div>
       </div>
       <div class="key-list">
         <div class="key-row"><span>Pan the camera</span><span class="keys"><span class="kbd">Drag</span><span class="kbd">WASD</span></span></div>
         <div class="key-row"><span>Orbit / rotate</span><span class="keys"><span class="kbd">Right-drag</span><span class="kbd">Q</span><span class="kbd">E</span></span></div>
         <div class="key-row"><span>Zoom</span><span class="keys"><span class="kbd">Scroll</span><span class="kbd">+</span><span class="kbd">−</span></span></div>
-        <div class="key-row"><span>Select tools</span><span class="keys"><span class="kbd">1</span>–<span class="kbd">9</span><span class="kbd">0</span></span></div>
+        <div class="key-row"><span>Select tools</span><span class="keys"><span class="kbd">1</span>–<span class="kbd">9</span><span class="kbd">P</span><span class="kbd">F</span><span class="kbd">Y</span><span class="kbd">0</span></span></div>
         <div class="key-row"><span>Pause / resume</span><span class="keys"><span class="kbd">Space</span></span></div>
-        <div class="key-row"><span>Cancel / inspect</span><span class="keys"><span class="kbd">Esc</span></span></div>
         <div class="key-row"><span>Budget</span><span class="keys"><span class="kbd">B</span></span></div>
+        <div class="key-row"><span>City almanac</span><span class="keys"><span class="kbd">N</span></span></div>
+        <div class="key-row"><span>Cancel / inspect</span><span class="keys"><span class="kbd">Esc</span></span></div>
       </div>
-      <div class="help-note" style="margin-top:12px"><b>On touch screens:</b> one finger paints or pans, two fingers pan and pinch to zoom. Tap the minimap to jump around the island.</div>
+      <div class="help-note" style="margin-top:12px"><b>On touch screens:</b> one finger paints or pans, two fingers pan and pinch to zoom. Tap the minimap to jump around the island. <b>Funding</b> below 100% saves money but shrinks service ranges and utility capacity.</div>
       <div class="modal-actions"><button class="btn-ghost" data-close>Got it</button></div>
     `)
   }

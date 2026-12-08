@@ -1,6 +1,6 @@
-# SimCity 3D
+# SimCity 2000 3D
 
-A complete, playable isometric city builder that runs entirely in the browser. Zone a lived-in island town, keep the power and water flowing, balance the budget, and grow Greenfield into a metropolis.
+A complete, playable isometric city builder that runs entirely in the browser. Zone a lived-in island town, keep the power and water flowing, fund police, fire and health services, balance the budget, and grow Willmott's Bay into a new-millennium metropolis.
 
 Built with Three.js and vanilla JavaScript. There is no build step and no network dependency at runtime — Three.js and the fonts are vendored locally.
 
@@ -17,9 +17,11 @@ python3 -m http.server 3002
 
 - 36 × 36 tile island with procedural water, terrain, trees, clouds, boats, and a lighthouse
 - Residential, commercial, and industrial zoning with demand-driven growth and upgrades
-- Roads, parks, schools, power plants, water towers, and bulldozing
-- Population, jobs, happiness, land value, pollution, taxes, daily income and expenses
-- Milestones, city goals, day/night cycle, traffic, smoke, minimap, and ambient audio
+- Roads, parks, schools, police stations, fire stations, hospitals, power plants, water towers, and bulldozing
+- Department funding for roads, parks, education, safety, health, and utilities
+- Population, jobs, approval, land value, pollution, taxes, daily income and expenses
+- Fires and emergency response, plus city history, annual almanac newspapers, and milestones
+- Day/night cycle, traffic, smoke, minimap, ambient audio, and a year-2000 newspaper aesthetic
 - Local autosave plus manual save/load, budget and help dialogs, pause and 1×/2×/3× speed
 - Responsive desktop and mobile layouts with touch pan, pinch zoom, and two-finger orbit
 
@@ -30,14 +32,15 @@ python3 -m http.server 3002
 | Pan | Drag / WASD / arrow keys | One finger drag (Inspect tool) |
 | Zoom | Scroll / `+` / `−` | Pinch |
 | Orbit | Right-drag / `Q` / `E` | Two-finger twist |
-| Select tool | `1`–`9`, `0` | Tap the toolbar |
+| Select tool | `1`–`9`, `P`, `F`, `Y`, `0` | Tap the toolbar |
 | Pause / resume | `Space` | Tap speed controls |
 | Budget | `B` | Tap the funds stat |
+| City almanac | `N` | Menu → City almanac |
 | Help | `H` | Menu → How to play |
 | Menu / save | `M` | Top-right menu button |
 | Cancel / inspect | `Esc` | Inspect tool |
 
-Saves use browser local storage under `simcity3d.save.v1` and autosave as you play.
+Each January the game pauses for the new edition of the *Willmott's Bay Tribune*, summarising population growth, approval, city finances, and the year ahead. Saves use browser local storage under `simcity2000.save.v1` and autosave as you play.
 
 ## Credits
 

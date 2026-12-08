@@ -6,12 +6,60 @@ import { GeoBuilder, makeTreeGeometry, makeCarGeometry } from './geo.js'
 import { addZoneBuilding, addServiceBuilding, createBuilders, mulberry32 } from './buildings.js'
 
 const C = (hex) => new THREE.Color(hex)
+const SERVICE_KINDS = ['park', 'school', 'police', 'fire', 'hospital', 'power', 'water']
 const CAR_COLORS = [0xe8e6dc, 0xc7d3d6, 0x4f6f8a, 0xb74a42, 0xd9a53c, 0x3f8a6a, 0x8c8f93, 0x2e3f4e, 0xeee1c2, 0x6d8fb5]
 
 function hash2(x, z, salt = 0) {
   let h = Math.imul(x + 1, 374761393) ^ Math.imul(z + 1, 668265263) ^ Math.imul(salt + 1, 1442695041)
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+function flameTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 96
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+
+  const halo = ctx.createRadialGradient(48, 92, 6, 48, 92, 50)
+  halo.addColorStop(0, 'rgba(255, 148, 38, 0.5)')
+  halo.addColorStop(0.55, 'rgba(255, 104, 22, 0.16)')
+  halo.addColorStop(1, 'rgba(255, 80, 0, 0)')
+  ctx.fillStyle = halo
+  ctx.fillRect(0, 0, 96, 128)
+
+  const tongue = (cx, base, top, width) => {
+    const grad = ctx.createLinearGradient(0, top, 0, base)
+    grad.addColorStop(0, 'rgba(255, 82, 18, 0)')
+    grad.addColorStop(0.16, 'rgba(255, 108, 24, 0.72)')
+    grad.addColorStop(0.45, 'rgba(255, 164, 38, 0.95)')
+    grad.addColorStop(0.74, 'rgba(255, 214, 92, 1)')
+    grad.addColorStop(1, 'rgba(255, 248, 214, 1)')
+    ctx.fillStyle = grad
+    ctx.beginPath()
+    ctx.moveTo(cx, top)
+    ctx.bezierCurveTo(cx + width * 1.05, top + (base - top) * 0.32, cx + width, base - (base - top) * 0.16, cx, base)
+    ctx.bezierCurveTo(cx - width, base - (base - top) * 0.16, cx - width * 1.05, top + (base - top) * 0.32, cx, top)
+    ctx.closePath()
+    ctx.fill()
+  }
+
+  tongue(48, 122, 10, 23)
+  tongue(28, 120, 44, 15)
+  tongue(70, 120, 38, 16)
+
+  const core = ctx.createRadialGradient(48, 105, 2, 48, 103, 24)
+  core.addColorStop(0, 'rgba(255, 255, 246, 1)')
+  core.addColorStop(0.45, 'rgba(255, 236, 150, 0.95)')
+  core.addColorStop(1, 'rgba(255, 180, 60, 0)')
+  ctx.fillStyle = core
+  ctx.beginPath()
+  ctx.ellipse(48, 106, 17, 19, 0, 0, Math.PI * 2)
+  ctx.fill()
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
 }
 
 export class City {
@@ -55,6 +103,19 @@ export class City {
     this.cityGlass = null
     this.cityGlow = null
     this.zoneMesh = null
+
+    this.flameTex = flameTexture()
+    this.flameMat = new THREE.SpriteMaterial({
+      map: this.flameTex,
+      transparent: true,
+      blending: THREE.NormalBlending,
+      depthWrite: false,
+      depthTest: false,
+      opacity: 0.86
+    })
+    this.fireGroup = new THREE.Group()
+    this.group.add(this.fireGroup)
+    this.fireSprites = new Map()
 
     const treeGeo = makeTreeGeometry('round')
     this.trees = new THREE.InstancedMesh(treeGeo, this.treeMat, this.treePoolSize)
@@ -101,6 +162,7 @@ export class City {
     this.cars = []
     this.carMesh.count = 0
     this.smokeSources = []
+    this.clearFireSprites()
     this.world.setSmokeSources([])
     if (withStarter) this.buildStarterCity()
     this.dirty = true
@@ -184,7 +246,7 @@ export class City {
   }
 
   makeBuilding(tile, kind, level, service = null) {
-    const isService = ['park', 'school', 'power', 'water'].includes(kind)
+    const isService = SERVICE_KINDS.includes(kind)
     const seed = Math.floor(hash2(tile.x, tile.z, 23) * 1e9)
     const rng = mulberry32(seed)
     const building = {
@@ -196,6 +258,8 @@ export class City {
       abandoned: false,
       powered: true,
       watered: true,
+      burning: false,
+      burnTimer: 0,
       cost: isService ? (TOOLS[kind]?.cost || 0) : (ZONES[kind]?.cost || 0),
       capacity: 0,
       jobs: 0,
@@ -216,6 +280,8 @@ export class City {
     let v = 0.7 + hash2(x, z, 31) * 0.7
     let parkDist = 99
     let schoolDist = 99
+    let safetyDist = 99
+    let healthDist = 99
     let indDist = 99
     for (const t of this.tiles) {
       if (t.building?.kind === 'park' || t.zone === 'park') {
@@ -224,6 +290,12 @@ export class City {
       if (t.building?.kind === 'school') {
         schoolDist = Math.min(schoolDist, Math.max(Math.abs(t.x - x), Math.abs(t.z - z)))
       }
+      if (t.building?.kind === 'police' || t.building?.kind === 'fire') {
+        safetyDist = Math.min(safetyDist, Math.max(Math.abs(t.x - x), Math.abs(t.z - z)))
+      }
+      if (t.building?.kind === 'hospital') {
+        healthDist = Math.min(healthDist, Math.max(Math.abs(t.x - x), Math.abs(t.z - z)))
+      }
       if (t.zone === 'ind' || t.building?.kind === 'ind') {
         indDist = Math.min(indDist, Math.max(Math.abs(t.x - x), Math.abs(t.z - z)))
       }
@@ -231,6 +303,8 @@ export class City {
     if (parkDist <= 3) v += 0.9
     else if (parkDist <= 5) v += 0.45
     if (schoolDist <= 7) v += 0.7
+    if (safetyDist <= 8) v += 0.25
+    if (healthDist <= 10) v += 0.3
     const edge = Math.min(x, z, GRID - 1 - x, GRID - 1 - z)
     if (edge < 4) v += 0.45
     if (indDist <= 3) v -= 0.55
@@ -256,6 +330,9 @@ export class City {
     this.addServiceRaw(27, 9, 'water')
     this.addServiceRaw(9, 27, 'water')
     this.addServiceRaw(11, 17, 'school')
+    this.addServiceRaw(10, 20, 'police')
+    this.addServiceRaw(26, 20, 'fire')
+    this.addServiceRaw(26, 13, 'hospital')
     for (const [x, z] of [[15, 15], [21, 15], [15, 21], [21, 21]]) this.addServiceRaw(x, z, 'park')
 
     const zoneArea = (x0, x1, z0, z1, kind) => {
@@ -315,7 +392,7 @@ export class City {
       if (t.zone === tool.zone) return { ok: false, reason: 'This lot is already zoned.' }
       return { ok: true, cost: tool.cost, refund: 0 }
     }
-    if (toolId === 'park' || toolId === 'school' || toolId === 'power' || toolId === 'water') {
+    if (SERVICE_KINDS.includes(toolId)) {
       if (t.type === 'road') return { ok: false, reason: 'Choose a lot beside the road.' }
       if (t.building) return { ok: false, reason: 'That lot is occupied. Bulldoze it first.' }
       if (!this.hasRoadAccess(x, z, 3) && toolId !== 'power' && toolId !== 'water') {
@@ -353,7 +430,7 @@ export class City {
       this.burstAt(x, z, ZONES[t.zone].color)
       return true
     }
-    if (['park', 'school', 'power', 'water'].includes(toolId)) {
+    if (SERVICE_KINDS.includes(toolId)) {
       t.type = 'grass'
       t.zone = null
       t.building = this.makeBuilding(t, toolId, 1, toolId)
@@ -365,6 +442,7 @@ export class City {
       t.building = null
       t.zone = null
       t.type = 'grass'
+      this.removeFireSprites(t)
       this.dirty = true
       this.burstAt(x, z, 0xb39c7d, 14)
       return true
@@ -420,7 +498,8 @@ export class City {
     const c = {
       roads: 0, res: 0, com: 0, ind: 0,
       resCap: 0, comJobs: 0, indJobs: 0,
-      parks: 0, schools: 0, plants: 0, towers: 0,
+      parks: 0, schools: 0, police: 0, fire: 0, hospitals: 0,
+      plants: 0, towers: 0, fires: 0,
       zonedEmpty: 0, buildings: 0, abandoned: 0
     }
     for (const t of this.tiles) {
@@ -435,8 +514,12 @@ export class City {
       else if (b.kind === 'ind') { c.ind++; if (!b.abandoned) c.indJobs += b.jobs }
       else if (b.kind === 'park') c.parks++
       else if (b.kind === 'school') c.schools++
+      else if (b.kind === 'police') c.police++
+      else if (b.kind === 'fire') c.fire++
+      else if (b.kind === 'hospital') c.hospitals++
       else if (b.kind === 'power') c.plants++
       else if (b.kind === 'water') c.towers++
+      if (b.burning) c.fires++
     }
     return c
   }
@@ -626,8 +709,96 @@ export class City {
     this.carMesh.count = 0
   }
 
+  clearFireSprites() {
+    for (const group of this.fireSprites.values()) this.fireGroup.remove(group)
+    this.fireSprites.clear()
+  }
+
+  removeFireSprites(tile) {
+    const group = this.fireSprites.get(tile)
+    if (!group) return
+    this.fireGroup.remove(group)
+    this.fireSprites.delete(tile)
+  }
+
+  addFireSprites(tile) {
+    if (this.fireSprites.has(tile)) return
+    const wx = tile.x - HALF + 0.5
+    const wz = tile.z - HALF + 0.5
+    const group = new THREE.Group()
+    group.position.set(wx, 0, wz)
+    const baseY = tile.building?.level >= 3 ? 2.15 : tile.building?.level === 2 ? 1.25 : 0.55
+    const flames = [
+      { y: baseY, w: 1.02, h: 1.6, ox: 0, oz: 0 },
+      { y: baseY * 0.66, w: 0.8, h: 1.15, ox: -0.26, oz: 0.2 },
+      { y: baseY * 0.88, w: 0.7, h: 1.05, ox: 0.25, oz: -0.22 }
+    ]
+    for (const f of flames) {
+      const sprite = new THREE.Sprite(this.flameMat)
+      sprite.position.set(f.ox, f.y, f.oz)
+      sprite.scale.set(f.w, f.h, 1)
+      sprite.renderOrder = 8
+      sprite.userData.base = { y: f.y, w: f.w, h: f.h }
+      group.add(sprite)
+    }
+    this.fireGroup.add(group)
+    this.fireSprites.set(tile, group)
+  }
+
+  startFire(tile, duration = 13) {
+    const b = tile?.building
+    if (!b || b.service || b.burning || b.abandoned) return false
+    b.burning = true
+    b.burnTimer = duration
+    b.fireFx = 0
+    this.addFireSprites(tile)
+    const wx = tile.x - HALF + 0.5
+    const wz = tile.z - HALF + 0.5
+    this.world.burst(wx, 0.55, wz, 0xff6a32, 28, 0.55)
+    this.world.burst(wx, 0.9, wz, 0xffc247, 14, 0.4)
+    this.world.burst(wx, 0.8, wz, 0x5b5f5f, 8, 0.3)
+    return true
+  }
+
+  updateFires(dt) {
+    let changed = false
+    for (const t of this.tiles) {
+      const b = t.building
+      if (!b?.burning) continue
+      const spriteGroup = this.fireSprites.get(t)
+      if (spriteGroup) {
+        const flicker = 0.82 + Math.sin(this.clock * 15 + t.x * 2.1 + t.z * 1.7) * 0.12 + Math.random() * 0.1
+        for (const sprite of spriteGroup.children) {
+          const base = sprite.userData.base
+          sprite.scale.set(base.w * flicker, base.h * (0.94 + Math.random() * 0.12), 1)
+          sprite.position.y = base.y + Math.sin(this.clock * 9 + sprite.position.x * 4) * 0.05
+        }
+      }
+      b.burnTimer -= dt
+      b.fireFx = (b.fireFx || 0) - dt
+      if (b.fireFx <= 0) {
+        b.fireFx = 0.1 + Math.random() * 0.07
+        const wx = t.x - HALF + 0.5
+        const wz = t.z - HALF + 0.5
+        this.world.burst(wx, 0.34 + Math.random() * 0.55, wz, Math.random() > 0.45 ? 0xff7a32 : 0xffc247, 6, 0.4)
+        if (Math.random() > 0.55) this.world.burst(wx, 0.75, wz, 0x626666, 2, 0.2)
+      }
+      if (b.burnTimer <= 0) {
+        b.burning = false
+        b.abandoned = true
+        changed = true
+        this.removeFireSprites(t)
+        const wx = t.x - HALF + 0.5
+        const wz = t.z - HALF + 0.5
+        this.world.burst(wx, 0.55, wz, 0x5d5d5d, 14, 0.4)
+      }
+    }
+    if (changed) this.dirty = true
+  }
+
   update(dt) {
     this.clock += dt
+    this.updateFires(dt)
     if (this.dirty) {
       // Coalesce paint strokes into at most ten rebuilds per second.
       this.rebuildTimer = (this.rebuildTimer || 0) + dt
@@ -729,8 +900,12 @@ export class City {
         else if (k === 'ind') color = '#e8b04b'
         else if (k === 'park') color = '#2f8f4e'
         else if (k === 'school') color = '#f0e6cf'
+        else if (k === 'police') color = '#6ea8ff'
+        else if (k === 'fire') color = '#ff7e68'
+        else if (k === 'hospital') color = '#f7fbf6'
         else if (k === 'power') color = '#ffd35c'
         else if (k === 'water') color = '#7fe3f0'
+        if (t.building.burning) color = '#ff4f36'
       } else if (t.zone) {
         color = t.zone === 'res' ? 'rgba(88,201,107,0.5)' : t.zone === 'com' ? 'rgba(63,169,245,0.55)' : 'rgba(242,182,50,0.55)'
       }
@@ -769,9 +944,10 @@ export class City {
       rows.push({ label: 'Level', value: `${b.level} / 3` })
       if (b.kind === 'res') rows.push({ label: 'Capacity', value: `${b.capacity} residents` })
       if (b.kind === 'com' || b.kind === 'ind') rows.push({ label: 'Jobs', value: `${b.jobs}` })
-      if (b.kind === 'park' || b.kind === 'school') rows.push({ label: 'Service radius', value: `${SERVICE_RADII[b.kind]} tiles` })
+      if (SERVICE_RADII[b.kind]) rows.push({ label: 'Service radius', value: `${SERVICE_RADII[b.kind]} tiles` })
       if (b.kind === 'power') rows.push({ label: 'Grid capacity', value: `${CAPACITY.power} buildings` })
       if (b.kind === 'water') rows.push({ label: 'Water capacity', value: `${CAPACITY.water} buildings` })
+      if (b.burning) rows.push({ label: 'Emergency', value: 'Fire crews responding' })
       if (!b.service) {
         rows.push({ label: 'Power', value: b.abandoned ? 'Abandoned' : b.powered ? 'Connected' : 'No power' })
         rows.push({ label: 'Water', value: b.abandoned ? '—' : b.watered ? 'Connected' : 'No water' })
@@ -779,10 +955,10 @@ export class City {
       rows.push({ label: 'Land value', value: b.landValue.toFixed(1) })
       return {
         title,
-        badge: b.abandoned ? 'ABANDONED' : b.service ? 'CIVIC' : 'ZONE',
-        subtitle: b.abandoned ? 'Neglected and boarded up' : `${TOOLS[b.kind]?.name || title} · ${b.service ? 'civic building' : 'developed lot'}`,
+        badge: b.burning ? 'ON FIRE' : b.abandoned ? 'ABANDONED' : b.service ? 'CIVIC' : 'ZONE',
+        subtitle: b.burning ? 'Emergency crews are on the scene' : b.abandoned ? 'Neglected and boarded up' : `${TOOLS[b.kind]?.name || title} · ${b.service ? 'civic building' : 'developed lot'}`,
         rows,
-        tone: b.abandoned ? 'danger' : b.service ? 'civic' : b.kind
+        tone: b.burning || b.abandoned ? 'danger' : b.service ? 'civic' : b.kind
       }
     }
     if (t.type === 'road') {
@@ -791,7 +967,7 @@ export class City {
         title: 'Street',
         badge: 'ROAD',
         subtitle: `${links}-way junction`,
-        rows: [{ label: 'Access', value: links ? 'Connected' : 'Dead end' }, { label: 'Maintenance', value: '$0.15 / day' }],
+        rows: [{ label: 'Access', value: links ? 'Connected' : 'Dead end' }, { label: 'Maintenance', value: '$0.70 / day' }],
         tone: 'road'
       }
     }
@@ -849,6 +1025,7 @@ export class City {
     }
     this.cars = []
     this.carMesh.count = 0
+    this.clearFireSprites()
     for (const item of data.tiles) {
       const t = this.tile(item.x, item.z)
       if (!t) continue
@@ -860,11 +1037,13 @@ export class City {
           kind: d.k,
           level: d.l || 1,
           seed: d.s || t.seed,
-          service: ['park', 'school', 'power', 'water'].includes(d.k),
+          service: SERVICE_KINDS.includes(d.k),
           rot: this.nearestRoadDirection(t.x, t.z),
           abandoned: Boolean(d.a),
           powered: true,
           watered: true,
+          burning: false,
+          burnTimer: 0,
           cost: d.cost || 0,
           capacity: d.c || 0,
           jobs: d.j || 0,

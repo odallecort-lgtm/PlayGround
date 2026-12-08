@@ -2,9 +2,11 @@
 export const GRID = 36
 export const HALF = GRID / 2
 export const TILE_Y = 0.02
-export const DAY_SECONDS = 60
+export const DAY_SECONDS = 54
 export const START_MONEY = 75000
-export const SAVE_KEY = 'simcity3d.save.v1'
+export const START_YEAR = 2000
+export const CITY_NAME = "Willmott's Bay"
+export const SAVE_KEY = 'simcity2000.save.v1'
 
 export const COLORS = {
   res: 0x58c96b,
@@ -118,6 +120,36 @@ export const TOOLS = {
     radius: 7,
     desc: 'Educates the neighbourhood and boosts land value within 7 tiles.'
   },
+  police: {
+    id: 'police',
+    name: 'Police station',
+    icon: 'shield',
+    key: 'P',
+    cost: 1600,
+    group: 'services',
+    radius: 8,
+    desc: 'Keeps neighbourhoods safe and improves approval within 8 tiles.'
+  },
+  fire: {
+    id: 'fire',
+    name: 'Fire station',
+    icon: 'flame',
+    key: 'F',
+    cost: 1900,
+    group: 'services',
+    radius: 8,
+    desc: 'Protects nearby blocks from fires and lowers the chance of a blaze.'
+  },
+  hospital: {
+    id: 'hospital',
+    name: 'Hospital',
+    icon: 'hospital',
+    key: 'Y',
+    cost: 3200,
+    group: 'services',
+    radius: 10,
+    desc: 'Provides healthcare within 10 tiles. Healthy cities grow faster.'
+  },
   power: {
     id: 'power',
     name: 'Power plant',
@@ -151,14 +183,54 @@ export const TOOLS = {
 
 export const TOOL_ORDER = [
   'inspect', 'road', 'residential', 'commercial', 'industrial',
-  'park', 'school', 'power', 'water', 'bulldoze'
+  'park', 'school', 'police', 'fire', 'hospital',
+  'power', 'water', 'bulldoze'
 ]
 
 export const SERVICE_RADII = {
   power: 12,
   water: 11,
   school: 7,
+  police: 8,
+  fire: 8,
+  hospital: 10,
   park: 3
+}
+
+export const FUNDING = {
+  roads: {
+    name: 'Roads',
+    desc: 'Maintenance keeps traffic moving and streets looking sharp.'
+  },
+  parks: {
+    name: 'Parks & rec',
+    desc: 'Staff and upkeep for every park in the city.'
+  },
+  education: {
+    name: 'Education',
+    desc: 'Teachers, books and school programs raise land value.'
+  },
+  safety: {
+    name: 'Safety',
+    desc: 'Police and fire staffing. Low funding shrinks their reach.'
+  },
+  health: {
+    name: 'Health',
+    desc: 'Hospital staffing and clinics for a healthier city.'
+  },
+  utilities: {
+    name: 'Utilities',
+    desc: 'Power and water maintenance. Low funding cuts capacity.'
+  }
+}
+
+export const FUNDING_DEFAULT = {
+  roads: 100,
+  parks: 100,
+  education: 100,
+  safety: 100,
+  health: 100,
+  utilities: 100
 }
 
 export const CAPACITY = {
@@ -168,10 +240,11 @@ export const CAPACITY = {
 
 export const MILESTONES = [
   { pop: 60, reward: 2500, title: 'Village', blurb: 'Your first neighbourhood is on the map.' },
-  { pop: 150, reward: 6000, title: 'Small Town', blurb: 'Word is spreading about Greenfield.' },
+  { pop: 150, reward: 6000, title: 'Small Town', blurb: 'Word is spreading about Willmott\'s Bay.' },
   { pop: 350, reward: 12000, title: 'Boom Town', blurb: 'Cranes are appearing on every block.' },
   { pop: 750, reward: 24000, title: 'City', blurb: 'A real skyline is taking shape.' },
-  { pop: 1500, reward: 50000, title: 'Metropolis', blurb: 'Greenfield has become a destination.' }
+  { pop: 1500, reward: 50000, title: 'Metropolis', blurb: 'Willmott\'s Bay has become a destination.' },
+  { pop: 2600, reward: 90000, title: 'Megacity', blurb: 'The bay is now a beacon of the new century.' }
 ]
 
 export const BUILDING_LABELS = {
@@ -180,6 +253,9 @@ export const BUILDING_LABELS = {
   ind: 'Industry',
   park: 'Park',
   school: 'School',
+  police: 'Police station',
+  fire: 'Fire station',
+  hospital: 'Hospital',
   power: 'Power plant',
   water: 'Water tower'
 }

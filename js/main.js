@@ -4,7 +4,7 @@ import { Sim } from './sim.js'
 import { UI } from './ui.js'
 import { AudioEngine } from './audio.js'
 import {
-  GRID, HALF, TOOLS, TOOL_ORDER, SAVE_KEY, clamp, money
+  CITY_NAME, GRID, HALF, TOOLS, TOOL_ORDER, SAVE_KEY, clamp, money
 } from './config.js'
 
 const canvas = document.getElementById('scene')
@@ -40,6 +40,8 @@ let moved = 0
 let paintTiles = new Set()
 let lastPaintTile = null
 let gesture = null
+let newspaperResume = null
+let pendingNewspaper = null
 const pointerPositions = new Map()
 
 function init() {
@@ -68,6 +70,19 @@ function init() {
       onSave: () => saveGame(true),
       onLoad: () => loadGame(true),
       onNewCity: () => newCity(),
+      onFunding: (key, value) => {
+        sim.funding[key] = value
+        sim.refresh(false)
+        if (ui.lastStats) ui.lastStats.expenses = sim.dailyExpenses()
+      },
+      onGetStats: () => sim.snapshot(),
+      onNewspaperClose: () => {
+        if (newspaperResume != null) {
+          sim.speed = newspaperResume
+          ui.setSpeed(sim.speed)
+          newspaperResume = null
+        }
+      },
       onToggleSound: () => {
         const muted = audio.toggle()
         if (!muted) audio.select()
@@ -84,7 +99,13 @@ function init() {
         selectTool('inspect')
         ui.hideInspect()
       },
-      onModalClose: () => {}
+      onModalClose: () => {
+        if (pendingNewspaper) {
+          const pending = pendingNewspaper
+          pendingNewspaper = null
+          setTimeout(() => openNewspaper(pending.year, pending.snap), 120)
+        }
+      }
     })
 
     sim.onGrowth = (zone, b, tile) => {
@@ -104,6 +125,18 @@ function init() {
     }
     sim.onNotify = (msg, kind, key) => {
       ui.toast(msg, kind, key, 18000)
+    }
+    sim.onFire = () => {
+      audio.alert()
+    }
+    sim.onNewYear = (year) => {
+      const snap = sim.snapshot()
+      if (ui.modalOpen) {
+        pendingNewspaper = { year, snap }
+        ui.toast('The new year edition of the Tribune is ready in the menu.', 'info', 'almanac', 12000)
+        return
+      }
+      openNewspaper(year, snap)
     }
 
     bindInput()
@@ -125,7 +158,7 @@ function init() {
     const boot = document.getElementById('boot-screen')
     if (boot) {
       boot.innerHTML = `<div style="max-width:440px;text-align:center;padding:24px;font-family:Segoe UI,sans-serif;color:#dbe9ec">
-        <h2 style="font-family:Arial Black,sans-serif;letter-spacing:.04em;margin:0 0 10px">SIMCITY 3D</h2>
+        <h2 style="font-family:Arial Black,sans-serif;letter-spacing:.04em;margin:0 0 10px">SIMCITY 2000 3D</h2>
         <p style="opacity:.7;line-height:1.6;font-size:14px">This city needs WebGL 2 to render. Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration enabled.</p>
         <p style="opacity:.4;font-size:11px;margin-top:18px">${String(err?.message || err)}</p>
       </div>`
@@ -189,6 +222,14 @@ function setSpeed(speed) {
   sim.speed = speed
   ui.setSpeed(speed)
   if (game.started) audio.click()
+}
+
+function openNewspaper(year, snap) {
+  if (!game.started) return
+  newspaperResume = sim.speed > 0 ? sim.speed : 1
+  sim.speed = 0
+  ui.setSpeed(0)
+  ui.openNewspaper(year, snap || sim.snapshot())
 }
 
 function togglePause() {
@@ -445,6 +486,7 @@ function bindInput() {
 
   window.addEventListener('keydown', (e) => {
     if (ui.modalOpen) return
+    if (e.ctrlKey || e.metaKey || e.altKey) return
     if (e.target?.closest?.('input, textarea, select')) return
     if (e.code === 'Space') {
       e.preventDefault()
@@ -463,6 +505,10 @@ function bindInput() {
       if (game.started) ui.openMenu()
       return
     }
+    if (e.key === 'n' || e.key === 'N') {
+      if (game.started) ui.openAlmanac()
+      return
+    }
     if (e.key === '+' || e.key === '=') {
       world.zoom(0.9)
       return
@@ -472,7 +518,8 @@ function bindInput() {
       return
     }
     if (!game.started) return
-    const toolId = TOOL_ORDER.find(id => TOOLS[id].key === e.key)
+    const key = e.key.toLowerCase()
+    const toolId = TOOL_ORDER.find(id => TOOLS[id].key.toLowerCase() === key)
     if (toolId) {
       selectTool(toolId)
       return
@@ -571,7 +618,7 @@ function startGame(load) {
   world.flyTo(world.baseDistance, 0.62, 1.8)
   setTimeout(() => {
     if (!game.started) return
-    ui.toast('Welcome, Mayor. Zone along roads, keep power and water flowing, and watch Greenfield grow.', 'success', 'welcome', 999999)
+    ui.toast(`Welcome, Mayor. It is January 2000 in ${CITY_NAME}. Zone along roads, keep power and water flowing, and watch the bay grow.`, 'success', 'welcome', 999999)
     game.keys.clear()
   }, 380)
 }
@@ -582,6 +629,8 @@ function newCity(silent = false) {
   sim.started = game.started
   sim.speed = 1
   game.flags = {}
+  pendingNewspaper = null
+  newspaperResume = null
   ui.setSpeed(1)
   ui.hideInspect()
   selectTool('inspect')
@@ -650,7 +699,7 @@ function loadGame(fromOverlay = false) {
     world.flyTo(world.baseDistance, 0.62, 1.2)
     selectTool('inspect')
     ui.updateStats(sim.snapshot())
-    ui.toast('Welcome back to Greenfield. Your city is right where you left it.', 'success')
+    ui.toast(`Welcome back to ${CITY_NAME}. Your city is right where you left it.`, 'success')
     audio.start()
     audio.success()
     return true

@@ -389,6 +389,89 @@ function school(b, rng) {
   b.glow.box(0.22, 0.06, 0.02, -0.04, 0.32, 0.18, 0xffd76a)
 }
 
+function policeStation(b, rng) {
+  const wall = 0x4f6f86
+  const trim = 0xdbe3e2
+  const glassC = C(0x87b9c9)
+  b.body.box(0.96, 0.035, 0.96, 0, 0, 0, 0xa2ad91)
+  b.body.box(0.72, 0.42, 0.52, -0.04, 0.035, -0.12, wall)
+  b.body.box(0.76, 0.055, 0.56, -0.04, 0.455, -0.12, trim)
+  b.body.box(0.32, 0.24, 0.38, 0.3, 0.035, -0.16, 0x6f8999)
+  b.body.box(0.34, 0.04, 0.4, 0.3, 0.275, -0.16, 0x506b7c)
+  for (let i = 0; i < 3; i++) {
+    b.glass.box(0.13, 0.1, 0.02, -0.27 + i * 0.18, 0.27, 0.145, glassC)
+    b.glass.box(0.13, 0.1, 0.02, -0.27 + i * 0.18, 0.12, 0.145, glassC)
+  }
+  b.body.box(0.16, 0.25, 0.03, 0.24, 0.035, 0.15, 0x314756)
+  b.glass.box(0.12, 0.08, 0.02, 0.24, 0.2, 0.172, C(0x8fc8d8))
+  b.glow.box(0.38, 0.07, 0.025, -0.04, 0.37, 0.157, C(0x4fc3ff))
+  b.body.box(0.3, 0.03, 0.13, -0.04, 0.035, 0.2, 0xd4d0c1)
+  b.body.box(0.04, 0.21, 0.04, -0.25, 0.035, 0.2, trim)
+  b.body.box(0.04, 0.21, 0.04, 0.17, 0.035, 0.2, trim)
+  b.body.box(0.04, 0.42, 0.04, 0.26, 0.46, -0.28, 0x7d898d)
+  b.glow.box(0.05, 0.05, 0.05, 0.26, 0.9, -0.28, 0x4fc3ff)
+  b.body.box(0.3, 0.07, 0.16, 0.28, 0.035, 0.28, 0xf0efe6)
+  b.glass.box(0.12, 0.06, 0.02, 0.28, 0.1, 0.365, C(0x547d8e), 0)
+  b.glow.box(0.06, 0.025, 0.03, 0.28, 0.14, 0.37, C(0xff5b4d))
+  b.body.box(0.025, 0.06, 0.025, 0.22, 0.1, 0.28, 0x2f3a41)
+  b.body.box(0.025, 0.06, 0.025, 0.34, 0.1, 0.28, 0x2f3a41)
+}
+
+function fireStation(b, rng) {
+  const brick = 0xb75b4d
+  const trim = 0xeee5d3
+  b.body.box(0.96, 0.035, 0.96, 0, 0, 0, 0x9ea98f)
+  b.body.box(0.8, 0.5, 0.58, -0.04, 0.035, -0.12, brick)
+  b.body.box(0.84, 0.05, 0.62, -0.04, 0.54, -0.12, trim)
+  for (const x of [-0.23, 0.07]) {
+    b.body.box(0.24, 0.31, 0.035, x, 0.035, 0.18, 0x35424a)
+    b.body.box(0.26, 0.04, 0.05, x, 0.35, 0.185, 0xd5cbb8)
+    b.glass.box(0.18, 0.08, 0.02, x, 0.26, 0.195, C(0x6e9aad))
+  }
+  b.body.box(0.18, 0.18, 0.03, 0.3, 0.035, 0.185, 0x4d3b37)
+  b.glass.box(0.1, 0.1, 0.02, 0.3, 0.13, 0.205, C(0x83b5c6))
+  b.glow.box(0.48, 0.07, 0.02, -0.06, 0.43, 0.172, C(0xffb34d))
+  b.body.box(0.16, 0.72, 0.16, 0.31, 0.5, -0.14, 0xc7b9a5)
+  b.body.box(0.19, 0.05, 0.19, 0.31, 1.22, -0.14, 0x7e8a8d)
+  b.glow.box(0.07, 0.05, 0.07, 0.31, 1.27, -0.14, 0xff6a5a)
+  b.body.box(0.3, 0.03, 0.12, -0.25, 0.035, 0.2, 0xd0c7b4)
+  b.body.box(0.34, 0.13, 0.18, -0.26, 0.035, 0.28, 0xe8e2d6)
+  b.body.box(0.09, 0.07, 0.18, -0.09, 0.065, 0.29, 0xd94a36)
+  b.glass.box(0.09, 0.05, 0.02, -0.38, 0.09, 0.36, C(0x577f91))
+  b.body.box(0.03, 0.03, 0.03, -0.4, 0.02, 0.35, 0x2f3438)
+  b.body.box(0.03, 0.03, 0.03, -0.23, 0.02, 0.35, 0x2f3438)
+}
+
+function hospital(b, rng) {
+  const wall = 0xe4e5df
+  const glassC = C(0x79aebd)
+  b.body.box(0.96, 0.035, 0.96, 0, 0, 0, 0xa7b095)
+  b.body.box(0.58, 0.92, 0.48, -0.06, 0.035, -0.1, wall)
+  b.body.box(0.62, 0.05, 0.52, -0.06, 0.955, -0.1, 0xc6cfce)
+  b.body.box(0.34, 0.3, 0.38, 0.28, 0.035, -0.06, 0xd7dbd5)
+  b.body.box(0.37, 0.04, 0.4, 0.28, 0.335, -0.06, 0xbcc7c6)
+  for (let f = 0; f < 5; f++) {
+    const y = 0.12 + f * 0.16
+    b.glass.box(0.4, 0.1, 0.02, -0.06, y, 0.145, glassC)
+    b.glass.box(0.1, 0.1, 0.02, 0.1, y, 0.145, glassC)
+    b.glass.box(0.1, 0.1, 0.02, -0.22, y, 0.145, glassC)
+    b.glass.box(0.02, 0.1, 0.28, 0.235, y, -0.1, glassC)
+  }
+  b.body.box(0.28, 0.03, 0.12, -0.06, 0.035, 0.2, 0xbfc8c5)
+  b.body.box(0.05, 0.24, 0.05, -0.21, 0.035, 0.2, 0xd9ded9)
+  b.body.box(0.05, 0.24, 0.05, 0.09, 0.035, 0.2, 0xd9ded9)
+  b.body.box(0.28, 0.035, 0.13, -0.06, 0.275, 0.2, 0xd9ded9)
+  b.body.box(0.08, 0.26, 0.03, -0.06, 0.05, 0.15, 0x6b8790)
+  b.glow.box(0.24, 0.07, 0.02, -0.06, 0.86, 0.157, C(0x7ce7c2))
+  // Red cross on the roof, the universal hospital landmark.
+  b.glow.box(0.26, 0.08, 0.08, -0.06, 1.04, -0.15, C(0xff5b4d))
+  b.glow.box(0.08, 0.26, 0.08, -0.06, 1.04, -0.15, C(0xff5b4d))
+  b.body.box(0.36, 0.35, 0.34, 0.28, 0.37, -0.16, 0xeef0ea)
+  b.body.box(0.4, 0.03, 0.38, 0.28, 0.72, -0.16, 0xc6cfce)
+  b.glass.box(0.26, 0.08, 0.02, 0.28, 0.5, 0.015, glassC)
+  b.glass.box(0.26, 0.08, 0.02, 0.28, 0.62, 0.015, glassC)
+}
+
 function powerPlant(b, rng) {
   const wall = 0x9da4a0
   const metal = 0xb9b8ad
@@ -466,6 +549,9 @@ export function addServiceBuilding(builders, kind, seed, level = 1) {
   const rng = mulberry32(seed)
   if (kind === 'park') park(builders, rng, level)
   else if (kind === 'school') school(builders, rng)
+  else if (kind === 'police') policeStation(builders, rng)
+  else if (kind === 'fire') fireStation(builders, rng)
+  else if (kind === 'hospital') hospital(builders, rng)
   else if (kind === 'power') powerPlant(builders, rng)
   else if (kind === 'water') waterTower(builders, rng)
 }
