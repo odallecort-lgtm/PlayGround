@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#172522" />
+  <title>Frontline — Tactical Chess</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Frontline home">
+        <span class="brand-mark"><i></i><i></i><i></i><i></i></span>
+        <span class="brand-name">FRONTLINE<span>TACTICAL CHESS</span></span>
+      </a>
+      <div class="top-center"><span class="live-dot"></span> FIELD EXERCISE <span class="top-divider">/</span> <span id="match-id">OPERATION 001</span></div>
+      <button class="icon-button help-button" id="rules-button" aria-label="How to play" title="How to play">?</button>
+    </header>
+
+    <main class="game-layout">
+      <section class="battlefield" aria-label="Chess battlefield">
+        <div class="battle-head">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> LIVE ENGAGEMENT</div>
+            <h1>THE <em>BOARD</em></h1>
+          </div>
+          <div class="match-controls">
+            <button class="mode-toggle" id="mode-button"><span class="mode-indicator"></span><span id="mode-label">LOCAL MATCH</span><span class="chevron">⌄</span></button>
+            <div class="mode-menu hidden" id="mode-menu">
+              <button data-mode="local"><span>01</span> Local match <small>Two commanders</small></button>
+              <button data-mode="cpu"><span>02</span> Solo operation <small>You vs. computer</small></button>
+            </div>
+            <button class="small-action" id="flip-button" title="Flip board"><span class="flip-icon">↻</span> FLIP</button>
+          </div>
+        </div>
+
+        <div class="combatants">
+          <div class="combatant" id="black-combatant">
+            <div class="avatar enemy-avatar"><span class="avatar-soldier">▟</span><span class="online-dot"></span></div>
+            <div class="combatant-copy"><span class="combatant-name" id="black-name">RED COMMAND</span><span class="combatant-role" id="black-role">OPPOSING FORCE</span></div>
+            <div class="captured" id="black-captured" aria-label="Red captured pieces"></div>
+          </div>
+          <div class="round-label"><span class="round-line"></span><span>VS</span><span class="round-line"></span></div>
+          <div class="combatant player-combatant" id="white-combatant">
+            <div class="avatar ally-avatar"><span class="avatar-soldier">▟</span><span class="online-dot"></span></div>
+            <div class="combatant-copy"><span class="combatant-name" id="white-name">BLUE COMMAND</span><span class="combatant-role" id="white-role">YOUR FORCES</span></div>
+            <div class="captured" id="white-captured" aria-label="Blue captured pieces"></div>
+          </div>
+        </div>
+
+        <div class="board-frame">
+          <div class="board-coordinate left-coordinates" id="rank-labels" aria-hidden="true"></div>
+          <div class="board" id="board" role="grid" aria-label="Chess board"></div>
+          <div class="board-coordinate bottom-coordinates" id="file-labels" aria-hidden="true"></div>
+          <div class="board-corner"></div>
+        </div>
+        <div class="board-footer">
+          <div class="board-note"><span class="note-icon">⌖</span><span id="board-message">SELECT A UNIT TO VIEW AVAILABLE MOVES</span></div>
+          <div class="board-legend"><span><i class="legend-dot blue"></i> BLUE</span><span><i class="legend-dot red"></i> RED</span></div>
+        </div>
+      </section>
+
+      <aside class="intel-panel" aria-label="Match information">
+        <section class="status-card">
+          <div class="status-top"><span class="eyebrow">MISSION STATUS</span><span class="status-tag" id="status-tag"><i></i> IN PROGRESS</span></div>
+          <div class="turn-title"><span id="turn-color" class="turn-swatch blue-swatch"></span><div><span class="turn-kicker">CURRENT TURN</span><h2 id="turn-title">BLUE TO MOVE</h2></div></div>
+          <p id="status-detail">Your move, commander. Plan your next advance.</p>
+          <div class="status-rule"></div>
+          <div class="timer-row"><span><i class="clock-icon">◷</i> ELAPSED TIME</span><strong id="elapsed">00:00</strong></div>
+        </section>
+
+        <section class="action-card">
+          <div class="section-heading"><span class="eyebrow">COMMAND DECK</span><span class="tiny-cross">✳</span></div>
+          <button class="primary-action" id="new-game"><span class="action-plus">＋</span> NEW OPERATION <span class="action-arrow">↗</span></button>
+          <div class="secondary-actions"><button id="undo-button" disabled><span>↶</span> UNDO</button><button id="hint-button"><span>⌁</span> RECON</button></div>
+        </section>
+
+        <section class="intel-card">
+          <div class="section-heading"><span class="eyebrow">FIELD INTEL</span><span class="intel-count" id="move-count">00 MOVES</span></div>
+          <div class="move-list" id="move-list"><div class="empty-log"><span class="empty-symbol">⌁</span><span>NO MOVEMENTS LOGGED</span><small>Awaiting first command…</small></div></div>
+          <div class="intel-foot"><span class="signal-icon">◉</span> ENCRYPTED FIELD CHANNEL <span class="signal-bars"><i></i><i></i><i></i></span></div>
+        </section>
+        <div class="footer-note"><span class="footer-seal">F</span><span>FIELD MANUAL <b>04.26</b></span><span class="footer-dash"></span><span>EST. 1943</span></div>
+      </aside>
+    </main>
+
+    <footer class="site-footer"><span>FRONTLINE COMMAND SYSTEM <span class="muted">—</span> CHESS REIMAGINED</span><span>STRATEGY IS THE ART OF THE POSSIBLE <i>✳</i></span></footer>
+  </div>
+
+  <div class="modal-backdrop hidden" id="promotion-modal" role="dialog" aria-modal="true" aria-labelledby="promotion-title">
+    <div class="modal-card promotion-card"><div class="modal-eyebrow">PROMOTION AVAILABLE</div><h2 id="promotion-title">REINFORCEMENTS</h2><p>Your unit has reached enemy territory. Choose its new assignment.</p><div class="promotion-options" id="promotion-options"></div></div>
+  </div>
+  <div class="modal-backdrop hidden" id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="modal-card rules-card"><button class="modal-close" id="close-rules" aria-label="Close">×</button><div class="modal-eyebrow">FIELD MANUAL / 01</div><h2 id="rules-title">THE OBJECTIVE</h2><p>Capture the opposing commander (checkmate) to win. Move your soldiers using standard chess rules: infantry advance forward, scouts move in an L, and heavy units control the files, ranks, and diagonals.</p><div class="rules-grid"><div><b>01 — SELECT</b><span>Choose a highlighted unit to reveal its legal moves.</span></div><div><b>02 — ADVANCE</b><span>Click a marked tile to move. A ring marks captures.</span></div><div><b>03 — COMMAND</b><span>Castle to protect your king. Promote infantry on reaching the far rank.</span></div><div><b>04 — WIN</b><span>Put the enemy king in checkmate. Use RECON for a suggested move.</span></div></div><button class="primary-action rules-dismiss" id="rules-dismiss">UNDERSTOOD <span class="action-arrow">↗</span></button></div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
