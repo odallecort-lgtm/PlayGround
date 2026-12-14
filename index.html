@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#100f10" />
+  <title>IRON VIGIL — A Última Catedral</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main id="game" aria-label="Iron Vigil, jogo de tiro em primeira pessoa">
+    <canvas id="view" aria-label="Campo de batalha"></canvas>
+    <div class="grain"></div><div class="vignette"></div>
+    <header class="topline"><div class="brand"><span class="brand-mark">✠</span><span>IRON <b>VIGIL</b></span></div><div class="mission-tag"><i></i> OPERAÇÃO 01 <b>·</b> A ÚLTIMA CATEDRAL</div><button id="pauseBtn" class="pause" aria-label="Pausar">Ⅱ</button></header>
+    <section class="hud" id="hud" hidden>
+      <div class="mission-state"><span class="eyebrow">OBJETIVO ATUAL</span><strong id="objective">PURIFIQUE O ÁTRIO</strong><div class="wave-line"><span id="waveText">ONDA 01 / 03</span><span class="wave-track"><i id="waveFill"></i></span></div></div>
+      <div class="status-row"><div class="stat health"><span class="stat-icon">✚</span><div><small>VITALIDADE</small><strong id="healthNum">100</strong><div class="meter"><i id="healthBar"></i></div></div></div><div class="stat armor"><span class="stat-icon">⬟</span><div><small>ARMADURA</small><strong id="armorNum">100</strong><div class="meter"><i id="armorBar"></i></div></div></div></div>
+      <div class="ammo"><span class="ammo-label">FUZIL EXPLOSIVO <b>·</b> M.01</span><div><strong id="ammoNow">5</strong><span class="ammo-slash"> / </span><span id="ammoReserve">20</span><span class="ammo-unit">MUNIÇÃO</span></div></div>
+      <div class="kills"><span>✠</span><strong id="killNum">00</strong><small>ABATIDOS</small></div>
+      <div class="crosshair"><i></i><b></b><i></i><em></em><i></i><b></b><i></i></div>
+      <div class="hit-marker" id="hitMarker">✕</div>
+      <div class="weapon-view" id="weaponView"><div class="weapon-back"></div><div class="weapon-body"></div><div class="weapon-barrel"></div><div class="weapon-sight"></div><div class="weapon-glow"></div></div>
+      <div class="toast" id="toast"></div>
+    </section>
+    <section class="overlay intro" id="intro">
+      <div class="intro-copy"><div class="eyebrow red">ANO 41.009 <span>—</span> SETOR MORTIS</div><h1>A ÚLTIMA<br><span>CATEDRAL</span></h1><p>O silêncio acabou. Abra caminho pelo átrio e apague o coração da infestação.</p><div class="brief"><span>01</span><div><b>PROTOCOLO DE EXTERMÍNIO</b><small>3 ondas · sobreviva e elimine a presença hostil</small></div></div><button id="startBtn" class="primary"><span>INICIAR OPERAÇÃO</span><b>→</b></button><div class="control-note">WASD / TOQUE PARA MOVER <i>·</i> ARRASTE PARA MIRAR <i>·</i> CLIQUE / TOQUE EM DISPARAR</div></div>
+      <div class="skull-seal"><div class="seal-ring"></div><span>✠</span><b>VIGIL</b><small>IN PERPETUUM</small></div><div class="intro-bottom"><span>ORDEM DA CINZA</span><span>ARMAMENTO AUTORIZADO <b>■</b></span></div>
+    </section>
+    <section class="overlay pause-panel" id="pausePanel" hidden><div class="panel-card"><div class="eyebrow red">OPERAÇÃO SUSPENSA</div><h2>REAGRUPAR.</h2><p>O campo de batalha aguarda.</p><button id="resumeBtn" class="primary"><span>RETOMAR COMBATE</span><b>→</b></button><button id="restartBtn" class="text-btn">REINICIAR OPERAÇÃO</button><small>ESC / II PARA VOLTAR</small></div></section>
+    <section class="overlay result-panel" id="resultPanel" hidden><div class="panel-card"><div class="eyebrow red" id="resultEyebrow">OPERAÇÃO CONCLUÍDA</div><h2 id="resultTitle">ÁTRIO PURIFICADO.</h2><p id="resultText">A catedral volta a ser nossa.</p><div class="reward"><span>✦</span><div><b id="rewardValue">+450</b><small>CRÉDITOS DE GUERRA</small></div></div><button id="againBtn" class="primary"><span>JOGAR NOVAMENTE</span><b>→</b></button></div></section>
+    <div class="touch-controls" id="touchControls" hidden>
+      <div class="stick-zone" id="stickZone"><div class="stick-base"><div class="stick-knob" id="stickKnob"></div></div><span>MOVER</span></div>
+      <div class="touch-actions"><button class="action melee" data-action="melee"><span>⚔</span><small>CORTE</small></button><button class="action reload" data-action="reload"><span>↻</span><small>RECARGA</small></button><button class="action jump" data-action="jump"><span>↑</span><small>SALTO</small></button><button class="action fire" data-action="fire"><span>✹</span><small>DISPARAR</small></button><button class="action swap" data-action="swap"><span>⇄</span><small>ARSENAL</small></button></div>
+    </div>
+    <div class="rotate-hint" id="rotateHint"><span>⤢</span> GIRE O DISPOSITIVO PARA JOGAR</div>
+    <footer class="bottomline" id="bottomline"><span>ARMADURA DE CERCO <b>·</b> CLASSE TITÃ</span><span id="soundLabel">SOM: ATIVO <i>♪</i></span></footer>
+  </main>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
